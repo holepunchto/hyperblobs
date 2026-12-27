@@ -1,4 +1,5 @@
 const mutexify = require('mutexify')
+const mutexifyPromise = require('mutexify/promise')
 const b4a = require('b4a')
 
 const { BlockMapReadStream, BlobReadStream, BlobWriteStream } = require('./lib/streams')
@@ -12,6 +13,8 @@ class HyperBlobsBatch {
     this.blobs = blobs
     this.blocks = []
     this.bytes = 0
+
+    this._lock = mutexifyPromise()
   }
 
   ready() {
@@ -19,8 +22,16 @@ class HyperBlobsBatch {
   }
 
   async put(buffer) {
-    if (!this.blobs.core.opened) await this.blobs.core.ready()
+    const release = await this._lock()
+    try {
+      if (!this.blobs.core.opened) await this.blobs.core.ready()
+      return this._put(buffer)
+    } finally {
+      release()
+    }
+  }
 
+  _put(buffer) {
     const blockSize = this.blobs.blockSize
     const result = {
       blockOffset: this.blobs.core.length + this.blocks.length,
@@ -63,9 +74,14 @@ class HyperBlobsBatch {
   }
 
   async flush() {
-    await this.blobs.core.append(this.blocks)
-    this.blocks = []
-    this.bytes = 0
+    const release = await this._lock()
+    try {
+      await this.blobs.core.append(this.blocks)
+      this.blocks = []
+      this.bytes = 0
+    } finally {
+      release()
+    }
   }
 
   close() {
