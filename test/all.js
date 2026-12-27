@@ -430,6 +430,46 @@ test('basic session', async (t) => {
   t.is(blobs.core.closed, false)
 })
 
+test('batch keeps a put made during a flush', async (t) => {
+  const blobs = await create(t)
+  const batch = blobs.batch()
+
+  const a = await batch.put(b4a.from('hello world'))
+  const flushing = batch.flush()
+  const b = await batch.put(b4a.from('hej verden'))
+
+  await flushing
+  await batch.flush()
+
+  t.is(blobs.core.length, 2)
+  t.alike(await blobs.get(a), b4a.from('hello world'))
+  t.alike(await blobs.get(b), b4a.from('hej verden'))
+})
+
+test('batch flushes a put that was not awaited', async (t) => {
+  const core = new Hypercore(await t.tmp())
+  t.teardown(() => core.close())
+
+  const batch = new Hyperblobs(core).batch()
+
+  const put = batch.put(b4a.from('hello world'))
+  await batch.flush()
+  await put
+
+  t.is(core.length, 1)
+})
+
+test('batch flushes once when flushed twice at the same time', async (t) => {
+  const blobs = await create(t)
+  const batch = blobs.batch()
+
+  const id = await batch.put(b4a.from('hello world'))
+  await Promise.all([batch.flush(), batch.flush()])
+
+  t.is(blobs.core.length, 1)
+  t.alike(await blobs.get(id), b4a.from('hello world'))
+})
+
 test('basic snapshot', async (t) => {
   const blobs = await create(t)
   const id = await blobs.put(b4a.from('hello world'))
