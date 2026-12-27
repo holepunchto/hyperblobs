@@ -390,6 +390,19 @@ test('monitor is removed from the Set on close', async (t) => {
   t.is(blobs._monitors.size, 0)
 })
 
+test('batch put with string', async (t) => {
+  const blobs = await create(t)
+  const batch = blobs.batch()
+
+  const id = await batch.put('hello')
+  t.is(id.blockLength, 1)
+  t.is(id.byteLength, 5)
+
+  await batch.flush()
+
+  t.alike(await blobs.get(id), b4a.from('hello'))
+})
+
 test('basic batch', async (t) => {
   const blobs = await create(t)
   const batch = blobs.batch()
