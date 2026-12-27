@@ -531,6 +531,19 @@ test('basic block map', async (t) => {
   }
 })
 
+test('empty blob with a block map', async (t) => {
+  const blobs = await create(t)
+  const id = await blobs.put('', { blockMap: true })
+
+  t.is((await blobs.get(id)).byteLength, 0)
+  t.is((await blobs.get(id, { length: 3 })).byteLength, 0)
+
+  const next = await blobs.put('hello world', { dedup: true, blob: id })
+  t.alike(await blobs.get(next), b4a.from('hello world'))
+
+  await blobs.clear(id)
+})
+
 test('block map dedup', async (t) => {
   const blobs = await create(t)
 
