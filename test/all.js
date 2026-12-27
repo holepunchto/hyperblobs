@@ -93,6 +93,46 @@ test('can seek to start/end within one blob', async (t) => {
   t.is(b4a.toString(result, 'utf-8'), 'cde')
 })
 
+test('a range past the end of a blob stops at its end', async (t) => {
+  for (const blockMap of [false, true]) {
+    const blobs = await create(t, { blockSize: 4 })
+
+    const first = await blobs.put('hello world', { blockMap })
+    const last = await blobs.put('next', { blockMap })
+
+    t.alike(await blobs.get(first, { length: 15 }), b4a.from('hello world'))
+    t.alike(await blobs.get(first, { start: 6, length: 50 }), b4a.from('world'))
+    t.alike(await blobs.get(first, { start: 6, end: 50 }), b4a.from('world'))
+    t.alike(await blobs.get(last, { length: 10 }), b4a.from('next'))
+  }
+})
+
+test('a start at or past the end of a blob reads nothing', async (t) => {
+  for (const blockMap of [false, true]) {
+    const blobs = await create(t, { blockSize: 4 })
+
+    const first = await blobs.put('hello world', { blockMap })
+    const last = await blobs.put('next', { blockMap })
+
+    t.is((await blobs.get(first, { start: 11 })).byteLength, 0)
+    t.is((await blobs.get(first, { start: 11, length: 2 })).byteLength, 0)
+    t.is((await blobs.get(last, { start: 4 })).byteLength, 0)
+    t.is((await blobs.get(last, { start: 9 })).byteLength, 0)
+  }
+})
+
+test('a negative start reads from the start of the blob', async (t) => {
+  for (const blockMap of [false, true]) {
+    const blobs = await create(t, { blockSize: 4 })
+
+    await blobs.put('hello world', { blockMap })
+    const last = await blobs.put('next', { blockMap })
+
+    t.alike(await blobs.get(last, { start: -5 }), b4a.from('next'))
+    t.alike(await blobs.get(last, { start: -5, length: 2 }), b4a.from('ne'))
+  }
+})
+
 test('basic seek', async (t) => {
   const blobs = await create(t)
 
@@ -489,6 +529,19 @@ test('basic block map', async (t) => {
       t.alike(blob, buf.subarray(1, buf.byteLength - 1))
     }
   }
+})
+
+test('empty blob with a block map', async (t) => {
+  const blobs = await create(t)
+  const id = await blobs.put('', { blockMap: true })
+
+  t.is((await blobs.get(id)).byteLength, 0)
+  t.is((await blobs.get(id, { length: 3 })).byteLength, 0)
+
+  const next = await blobs.put('hello world', { dedup: true, blob: id })
+  t.alike(await blobs.get(next), b4a.from('hello world'))
+
+  await blobs.clear(id)
 })
 
 test('block map dedup', async (t) => {
